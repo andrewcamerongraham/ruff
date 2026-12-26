@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: cargo test --locked -p ty_test --test mdtest
+      - run: cargo test --locked -p ty_python_semantic --test mdtest
 
   build:
     strategy:
