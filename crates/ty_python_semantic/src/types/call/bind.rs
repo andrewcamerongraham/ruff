@@ -2571,6 +2571,14 @@ impl<'db> BindingsElement<'db> {
 
                         let field_instance_kind = attrs::field_instance_kind(db, function_type);
 
+                        // The attrs stubs use the validator's value type as the return type.
+                        // Keep it so that it can be checked against the declared field type.
+                        let validator_type = (field_instance_kind.is_attrs()
+                            && !has_default_value
+                            && get_argument_type("validator", false)
+                                .is_some_and(|validator| !validator.is_none(db)))
+                        .then_some(overload.return_ty);
+
                         // `typeshed` pretends that `dataclasses.field()` returns the type of the
                         // default value directly. At runtime, however, this function returns an
                         // instance of `dataclasses.Field`. We also model it this way and return
@@ -2587,6 +2595,7 @@ impl<'db> BindingsElement<'db> {
                                 kw_only,
                                 alias,
                                 converter,
+                                validator_type,
                                 strict,
                                 frozen,
                             ),

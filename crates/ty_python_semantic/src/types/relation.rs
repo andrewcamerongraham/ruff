@@ -2924,6 +2924,8 @@ impl<'a, 'c, 'db> TypeRelationChecker<'a, 'c, 'db> {
             //        declared field type.
             //     3. If neither a converter nor a default value is provided, we allow the field to be
             //        considered assignable to any type.
+            //
+            // An attrs validator on a field without a default must also accept the declared type.
             (Type::KnownInstance(KnownInstanceType::Field(field)), _)
                 if self.relation.is_assignability() =>
             {
@@ -2939,6 +2941,13 @@ impl<'a, 'c, 'db> TypeRelationChecker<'a, 'c, 'db> {
                             .when_none_or(db, self.constraints, |converter_output_type| {
                                 self.check_type_pair(db, converter_output_type, target)
                             })
+                    })
+                    .and(db, self.constraints, || {
+                        field.validator_type(db).when_none_or(
+                            db,
+                            self.constraints,
+                            |validator_type| self.check_type_pair(db, validator_type, target),
+                        )
                     })
             }
 

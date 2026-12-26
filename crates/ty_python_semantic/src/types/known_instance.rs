@@ -343,6 +343,9 @@ pub(super) fn walk_known_instance_type<'db, V: visitor::TypeVisitor<'db> + ?Size
                 visitor.visit_type(db, input_ty);
                 visitor.visit_type(db, output_ty);
             }
+            if let Some(validator_ty) = field.validator_type(db) {
+                visitor.visit_type(db, validator_ty);
+            }
         }
         KnownInstanceType::UnionType(instance) => walk_union_type_instance(db, instance, visitor),
         KnownInstanceType::Literal(ty)
@@ -766,6 +769,12 @@ pub struct FieldInstance<'db> {
     #[returns(copy)]
     pub converter: Option<(Type<'db>, Type<'db>)>,
 
+    /// The field type implied by an attrs `validator` argument. This is only recorded for
+    /// fields without a default, as the default and validator are otherwise checked together
+    /// against the field specifier's signature.
+    #[returns(copy)]
+    pub validator_type: Option<Type<'db>>,
+
     /// The mode selected by Pydantic's `strict` argument.
     #[returns(copy)]
     pub strict: ConfigBoolean,
@@ -780,14 +789,24 @@ impl get_size2::GetSize for FieldInstance<'_> {}
 
 impl<'db> FieldInstance<'db> {
     pub(super) fn with_default_type(self, db: &'db dyn Db, default_type: Type<'db>) -> Self {
-        self.with_default_and_converter(db, Some(default_type), self.converter(db))
+        self.with_types(
+            db,
+            Some(default_type),
+            self.converter(db),
+            self.validator_type(db),
+        )
     }
 
-    fn with_default_and_converter(
+    pub(super) fn without_validator_type(self, db: &'db dyn Db) -> Self {
+        self.with_types(db, self.default_type(db), self.converter(db), None)
+    }
+
+    fn with_types(
         self,
         db: &'db dyn Db,
         default_type: Option<Type<'db>>,
         converter: Option<(Type<'db>, Type<'db>)>,
+        validator_type: Option<Type<'db>>,
     ) -> Self {
         Self::new(
             db,
@@ -797,6 +816,7 @@ impl<'db> FieldInstance<'db> {
             self.kw_only(db),
             self.alias(db),
             converter,
+            validator_type,
             self.strict(db),
             self.frozen(db),
         )
@@ -819,7 +839,10 @@ impl<'db> FieldInstance<'db> {
                 output_ty.apply_type_mapping_impl(db, type_mapping, tcx, visitor),
             )
         });
-        self.with_default_and_converter(db, default_type, converter)
+        let validator_type = self
+            .validator_type(db)
+            .map(|ty| ty.apply_type_mapping_impl(db, type_mapping, tcx, visitor));
+        self.with_types(db, default_type, converter, validator_type)
     }
 
     fn recursive_type_normalized_impl(
@@ -855,7 +878,18 @@ impl<'db> FieldInstance<'db> {
             )),
             None => None,
         };
-        Some(self.with_default_and_converter(db, default_type, converter))
+        let validator_type = match self.validator_type(db) {
+            Some(validator) if nested => {
+                Some(validator.recursive_type_normalized_impl(db, env, div, true)?)
+            }
+            Some(validator) => Some(
+                validator
+                    .recursive_type_normalized_impl(db, env, div, true)
+                    .unwrap_or(div),
+            ),
+            None => None,
+        };
+        Some(self.with_types(db, default_type, converter, validator_type))
     }
 }
 

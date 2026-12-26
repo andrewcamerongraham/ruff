@@ -264,8 +264,66 @@ reveal_type(user1.non_negative)  # revealed: bound method User1.non_negative(att
 reveal_type(user2.non_negative)  # revealed: bound method User2.non_negative(attr: object, value: int) -> None
 ```
 
-We could plausibly go further here and also verify that the validator function's input type matches
-the type of the field it is validating:
+The type of a `validator` argument must match the declared type of the field:
+
+```py
+from typing import Any
+from attrs import Attribute, frozen
+
+def positive(instance: object, attribute: Attribute[int], value: int) -> None:
+    if value <= 0:
+        raise ValueError
+
+def anything(instance: object, attribute: object, value: object) -> None: ...
+def to_int(value: str) -> int:
+    return int(value)
+
+@define
+class Checked:
+    age: int = field(validator=positive)
+    optional_age: int | None = field(validator=positive)
+    ages: list[int] = field(validator=validators.deep_iterable(positive))
+    name: str = field(validator=anything)
+    any_name: Any = field(validator=positive)
+    limited: int = field(validator=[positive, validators.ge(0)])
+    chosen: str = field(validator=validators.in_(["a", "b"]))
+    short: str = field(validator=validators.max_len(3))
+    nullable: str | None = field(validator=validators.optional(validators.instance_of(str)))
+    unchecked: str = field(validator=None)
+    converted: int = field(converter=to_int, validator=positive)
+
+    # error: [invalid-assignment] "Object of type `dataclasses.Field[int]` is not assignable to `str`"
+    wrong: str = field(validator=positive)
+    wrong_list: str = field(validator=[positive])  # error: [invalid-assignment]
+    wrong_library: str = field(validator=validators.instance_of(int))  # error: [invalid-assignment]
+    wrong_converted: str = field(converter=str, validator=positive)  # error: [invalid-assignment]
+
+@frozen
+class CheckedFrozen:
+    wrong: str = field(validator=positive)  # error: [invalid-assignment]
+
+@attr.s
+class CheckedAttr:
+    age: int = attr.ib(validator=positive)
+    wrong: str = attr.ib(validator=positive)  # error: [invalid-assignment]
+```
+
+A validator of unknown type is accepted, and the other field settings still apply:
+
+```py
+def make(validator: Any) -> None:
+    @define
+    class Dynamic:
+        name: str = field(validator=validator, alias="label")
+        hidden: str = field(validator=validator, init=False)
+
+    Dynamic(label="a")
+    # error: [missing-argument]
+    # error: [unknown-argument]
+    Dynamic(name="a")
+```
+
+We could plausibly go further here and also verify the input type of a decorated validator:
 
 ```py
 @define

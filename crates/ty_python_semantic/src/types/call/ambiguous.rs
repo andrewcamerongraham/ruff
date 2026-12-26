@@ -125,6 +125,19 @@ impl<'db> AmbiguousReturnMerger<'_, 'db> {
         // If the `Field` instances otherwise have the same metadata, combine them
         // into a single `Field` instance that uses the merged default type.
         if let Type::KnownInstance(KnownInstanceType::Field(first)) = first {
+            // Overloads can also disagree on the validator's type. Drop it in that case,
+            // but keep the other metadata.
+            if first.default_type(db).is_none() {
+                let first = first.without_validator_type(db);
+                return types
+                    .iter()
+                    .all(|ty| {
+                        matches!(ty, Type::KnownInstance(KnownInstanceType::Field(field))
+                            if field.without_validator_type(db) == first)
+                    })
+                    .then_some(Type::KnownInstance(KnownInstanceType::Field(first)));
+            }
+
             let mut defaults = Vec::with_capacity(types.len());
             defaults.push(first.default_type(db)?);
             for ty in &types[1..] {

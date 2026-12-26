@@ -3984,7 +3984,8 @@ impl<'db> FmtDetailed<'db> for DisplayKnownInstanceRepr<'_, 'db> {
                 let field_type = field
                     .converter(db)
                     .map(|(_, converter_output)| converter_output)
-                    .or(field.default_type(db));
+                    .or(field.default_type(db))
+                    .or(field.validator_type(db));
 
                 if let Some(field_ty) = field_type {
                     f.write_char('[')?;
