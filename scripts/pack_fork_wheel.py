@@ -17,7 +17,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SUMMARY = "Unofficial build of ty with an extra rule for calls to untyped functions."
+SUMMARY = "Unofficial build of ty with extra checks for untyped calls and attrs validators."
 
 INIT = "from ty._find_ty import find_ty_bin\n\n__all__ = ['find_ty_bin']\n"
 MAIN = '''import os

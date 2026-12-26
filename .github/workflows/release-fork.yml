@@ -1,5 +1,5 @@
-# Builds wheels of ty with this fork's extra `untyped-call` rule and attaches
-# them to a GitHub release. Push a tag such as `ty-1.5.0-untyped-call.1`.
+# Builds wheels of ty with this fork's extra checks and attaches them to a GitHub
+# release. Push a tag such as `ty-1.5.0-untyped-call.2`.
 name: Release fork
 
 on:
@@ -22,7 +22,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: cargo test --locked -p ty_python_semantic --test mdtest
+        env:
+          # The attrs tests install attrs and are skipped without this.
+          MDTEST_EXTERNAL: 1
 
   build:
     strategy:
@@ -101,6 +105,9 @@ jobs:
           NOTES: |
             Unofficial builds of [ty](https://github.com/astral-sh/ty) from a fork. They are not made or supported by Astral.
 
-            The source is the Ruff commit that ty 1.5.0 was released from, plus one rule. `untyped-call` reports a typed function that calls a function without annotations. It is off by default; `all = "error"` turns it on. See [the upstream request](https://github.com/astral-sh/ty/issues/4381).
+            The source is the Ruff commit that ty 1.5.0 was released from, plus two checks.
+
+            - `untyped-call` reports a typed function that calls a function without annotations. It is off by default; `all = "error"` turns it on. See [the upstream request](https://github.com/astral-sh/ty/issues/4381).
+            - `invalid-assignment` also reports an attrs `validator` argument for a different type from its field's, when the field has no default.
 
             Wheels: Linux x86-64 (glibc 2.35 or newer), macOS arm64 and macOS x86-64.
